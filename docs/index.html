@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAILER — Arc USDC Rails</title>
+<meta name="description" content="USDC infrastructure on Arc Mainnet: settlement rails, staking yield, x402 payments, banking APIs, matching engine, and on-chain games with a public prize pool.">
+<link rel="stylesheet" href="assets/styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%23D4AF37' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23FFD60A'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="https://github.com/sdeac2026-dotcom/RAILER">
+    <span class="mark" aria-hidden="true"></span>
+    <span class="wordmark">RAILER<small>Arc USDC Rails</small></span>
+  </a>
+  <nav>
+    <a href="#live">Live</a>
+    <a href="#x402">x402</a>
+    <a href="#games">Games</a>
+    <a href="#modules">Modules</a>
+    <a href="#docs">Docs</a>
+  </nav>
+  <span id="net-status" class="pill">connecting&hellip;</span>
+</header>
+
+<main>
+<section class="hero">
+  <h1>USDC infrastructure<br><span class="gold">on Arc Mainnet</span></h1>
+  <p class="lede">Settlement rails, staking yield, x402 HTTP-402 payments, institutional banking APIs,
+  a C++ matching engine, and on-chain games funded by a public prize pool — for exchanges,
+  fintechs and everyday users across Africa and Europe.</p>
+  <div class="cta">
+    <a class="btn primary" href="#modules">Explore the modules</a>
+    <a class="btn ghost" href="#x402">How x402 works</a>
+  </div>
+  <div class="stats">
+    <div class="stat"><b>5042</b><span>Arc mainnet chain ID</span></div>
+    <div class="stat"><b>&lt;1 s</b><span>deterministic finality</span></div>
+    <div class="stat"><b>0.00042</b><span>USDC per plain transfer</span></div>
+    <div class="stat"><b>11</b><span>founding validators</span></div>
+  </div>
+</section>
+
+<section id="live">
+  <h2>Live pool <span class="tag">simulation</span></h2>
+  <p class="note" id="net-detail">Contacting public RPC&hellip;</p>
+  <div class="live-grid">
+    <div class="panel pool">
+      <h3>Public prize pool</h3>
+      <div class="big" id="pool-total">248,350.12</div>
+      <div class="unit">USDC earmarked for game rounds</div>
+      <div class="bars" id="pool-bars" aria-hidden="true"></div>
+    </div>
+    <div class="panel">
+      <h3>Activity</h3>
+      <ul class="feed" id="feed"></ul>
+    </div>
+  </div>
+</section>
+
+<section id="x402">
+  <h2>x402 — pay per request</h2>
+  <p class="note">The open standard that turns HTTP 402 into machine payments:
+  a server names a price, the client attaches an EIP-712 signed USDC authorization,
+  a facilitator verifies and settles on-chain, the resource is delivered.</p>
+  <ol class="steps" id="steps">
+    <li class="step active"><b>402</b><span>server returns <em>Payment Required</em> + requirements</span></li>
+    <li class="step"><b>sign</b><span>client signs the Payment (EIP-712)</span></li>
+    <li class="step"><b>settle</b><span>facilitator verifies and moves USDC</span></li>
+    <li class="step"><b>200</b><span>resource delivered, receipt on-chain</span></li>
+  </ol>
+  <div class="panel demo">
+    <h3>Try a paid request</h3>
+    <pre id="x402-log">&gt; waiting for operator&hellip;</pre>
+    <button class="btn primary" id="pay-btn" type="button">Pay 0.50 USDC for /v1/data/paid</button>
+    <p class="fine">Demo of the flow in <code>api/facilitator</code>; on Arc the settlement is an ERC-20 <code>transferFrom</code>.</p>
+  </div>
+</section>
+
+<section id="games">
+  <h2>On-chain games</h2>
+  <p class="note">Rounds live in <code>contracts/src/MathGame.sol</code> and <code>contracts/src/WordGame.sol</code>;
+  winners are paid instantly from the round fund. Play the math round right here:</p>
+  <div class="panel game">
+    <h3>Math round <span class="tag" id="math-tries">score 0</span></h3>
+    <div class="expr" id="math-expr">&mdash;</div>
+    <form class="answer" id="math-form" autocomplete="off">
+      <input id="math-input" inputmode="numeric" placeholder="answer" aria-label="answer">
+      <button class="btn primary" type="submit">Submit</button>
+    </form>
+    <p class="fine" id="math-feedback">First round loading&hellip;</p>
+    <p class="fine">Word game: players prove a word is in the sponsor dictionary with a Merkle proof
+    and that its letters fit the puzzle — see <code>tools/wordlist_merkle.py</code>.</p>
+  </div>
+</section>
+
+<section id="modules">
+  <h2>Modules</h2>
+  <div class="grid">
+    <a class="card" href="https://github.com/sdeac2026-dotcom/RAILER/tree/main/contracts"><b>contracts/</b><span>Solidity · Foundry</span><p>Vault, escrow, prize pool, math and word games, attestations — with tests.</p></a>
+    <a class="card" href="https://github.com/sdeac2026-dotcom/RAILER/tree/main/api/rails"><b>api/rails/</b><span>Rust · axum</span><p>Banking rails: accounts, transfers, anchoring, on-ramp quotes, hash-chained audit ledger.</p></a>
+    <a class="card" href="https://github.com/sdeac2026-dotcom/RAILER/tree/main/api/facilitator"><b>api/facilitator/</b><span>TypeScript · viem</span><p>x402 facilitator: 402 negotiation, EIP-712 verification, on-chain settlement.</p></a>
+    <a class="card" href="https://github.com/sdeac2026-dotcom/RAILER/tree/main/api/sdk"><b>api/sdk/</b><span>Python</span><p>Client SDK with retries, idempotency and context-managed sessions.</p></a>
+    <a class="card" href="https://github.com/sdeac2026-dotcom/RAILER/tree/main/exchange/matching-engine"><b>exchange/matching-engine/</b><span>C++17</span><p>Price-time-priority order book for NSE-style exchange workflows.</p></a>
+    <a class="card" href="https://github.com/sdeac2026-dotcom/RAILER/tree/main/ui"><b>ui/</b><span>React · TypeScript</span><p>Operator console: on-ramp, staking, games, x402 and audit views.</p></a>
+    <a class="card" href="https://github.com/sdeac2026-dotcom/RAILER/tree/main/tools"><b>tools/</b><span>Python</span><p>Word-list Merkle builder and on-chain audit export to JSONL.</p></a>
+    <a class="card" href="https://github.com/sdeac2026-dotcom/RAILER/tree/main/docs"><b>docs/</b><span>Markdown</span><p>Architecture, Arc integration, x402, banking rails, auditability, games.</p></a>
+  </div>
+</section>
+
+<section id="docs">
+  <h2>Documentation</h2>
+  <ul class="doclist">
+    <li><a href="https://github.com/sdeac2026-dotcom/RAILER/blob/main/docs/ARCHITECTURE.md">Architecture</a> — module map and data flows</li>
+    <li><a href="https://github.com/sdeac2026-dotcom/RAILER/blob/main/docs/ARC-INTEGRATION.md">Arc integration</a> — chain 5042, USDC gas, the 18-vs-6 decimal gotcha</li>
+    <li><a href="https://github.com/sdeac2026-dotcom/RAILER/blob/main/docs/X402.md">x402</a> — payment profile and facilitator duties</li>
+    <li><a href="https://github.com/sdeac2026-dotcom/RAILER/blob/main/docs/BANKING-RAILS.md">Banking rails</a> — endpoints, idempotency, settlement lifecycle</li>
+    <li><a href="https://github.com/sdeac2026-dotcom/RAILER/blob/main/docs/AUDITABILITY.md">Auditability</a> — events, hash-chained ledger, export tooling</li>
+    <li><a href="https://github.com/sdeac2026-dotcom/RAILER/blob/main/docs/GAMES.md">Games</a> — rules, dictionary Merkle roots, prize economics</li>
+    <li><a href="https://github.com/sdeac2026-dotcom/RAILER/blob/main/docs/DEVELOPERS.md">Developers</a> — quickstarts per language</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Theme</h2>
+  <div class="swatches">
+    <span class="sw" style="--c:#FFD60A">yellow #FFD60A</span>
+    <span class="sw" style="--c:#D4AF37">gold #D4AF37</span>
+    <span class="sw" style="--c:#FFFFFF">white #FFFFFF</span>
+    <span class="sw" style="--c:#0A0A0C">black #0A0A0C</span>
+    <span class="sw" style="--c:#0A1F44">deep blue #0A1F44</span>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p>RAILER is independent and MIT-licensed. Arc is a product of Circle.</p>
+  <p class="fine">Sources: docs.arc.io · x402.org · developers.circle.com · chainstack.com</p>
+</footer>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

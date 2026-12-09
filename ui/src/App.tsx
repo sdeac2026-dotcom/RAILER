@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PALETTE } from "./theme";
+import { apiKey, setApiKey } from "./lib/api";
 import Dashboard from "./components/Dashboard";
 import Onramp from "./components/Onramp";
 import Staking from "./components/Staking";
@@ -18,6 +19,8 @@ const TABS: { id: Tab; label: string }[] = [
 
 export default function App(): JSX.Element {
   const [tab, setTab] = useState<Tab>("dashboard");
+  const [key, setKey] = useState<string>(apiKey());
+
   return (
     <div className="app">
       <header className="topbar">
@@ -37,6 +40,16 @@ export default function App(): JSX.Element {
             </button>
           ))}
         </nav>
+        <div className="keybox">
+          <label htmlFor="apikey">API key</label>
+          <input
+            id="apikey"
+            type="password"
+            value={key}
+            placeholder="rails bearer key"
+            onChange={(e) => { setKey(e.target.value); setApiKey(e.target.value); }}
+          />
+        </div>
       </header>
 
       {tab === "dashboard" && <Dashboard />}
@@ -47,9 +60,9 @@ export default function App(): JSX.Element {
 
       <footer className="foot">
         <p>
-          RAILER — USDC rails on Arc Mainnet. Values are demo data unless{" "}
-          <code>VITE_API_BASE</code> points at rails. Contracts:{" "}
-          <code>contracts/</code> · rails: <code>api/rails</code> · facilitator:{" "}
+          RAILER — USDC rails on Arc Mainnet. All values come from the configured rails
+          service (<code>VITE_API_BASE</code>); unset means the panels say so — never fake data.
+          Contracts: <code>contracts/</code> · rails: <code>api/rails</code> · facilitator:{" "}
           <code>api/facilitator</code>.
         </p>
         <div className="dots" aria-label="theme palette">

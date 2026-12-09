@@ -15,8 +15,3 @@ export const CHAIN = {
   feePerTransferUsdc: 0.00042,
 } as const;
 
-export const DEMO = {
-  poolUsdc: 248_350.12,
-  stakedUsdc: 1_000_000,
-  aprPct: 4.2,
-} as const;

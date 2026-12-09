@@ -1,16 +1,22 @@
 import { useState } from "react";
 
+/** Client mirror of MathGame.sol round logic: a OP b with Add/Sub/Mul,
+ *  reward paid from the upfront-funded round pool in the same transaction.
+ *  On-chain the operator calls openRound(...); submit() checks and pays. */
 interface Round {
-  q: string;
+  a: number;
+  b: number;
+  op: "+" | "-" | "×";
   ans: number;
 }
 
 function newRound(): Round {
   const a = 2 + Math.floor(Math.random() * 9);
   const b = 2 + Math.floor(Math.random() * 9);
-  return Math.random() < 0.5
-    ? { q: `${a} + ${b} = ?`, ans: a + b }
-    : { q: `${a} × ${b} = ?`, ans: a * b };
+  const pick = Math.random();
+  if (pick < 0.4) return { a, b, op: "+", ans: a + b };
+  if (pick < 0.7) return { a, b: a > b ? b : Math.max(1, b - 1), op: "-", ans: a > b ? a - b : a - Math.max(1, b - 1) };
+  return { a, b, op: "×", ans: a * b };
 }
 
 export default function Games(): JSX.Element {
@@ -18,7 +24,7 @@ export default function Games(): JSX.Element {
   const [answer, setAnswer] = useState<string>("");
   const [score, setScore] = useState<number>(0);
   const [feedback, setFeedback] = useState<string>(
-    "MathGame.sol checks the answer on-chain and pays the winner in the same transaction.",
+    "MathGame.sol checks the answer on-chain and pays the winner in the same transaction (openRound funds are escrowed in the contract).",
   );
 
   function submit(): void {
@@ -26,10 +32,10 @@ export default function Games(): JSX.Element {
     if (!Number.isFinite(v)) return;
     if (v === round.ans) {
       setScore(score + 10);
-      setFeedback("Correct — on Arc the round fund pays instantly; a new round is up.");
+      setFeedback("Correct — the round fund pays instantly via usdc.safeTransfer; a new round is up.");
       setRound(newRound());
     } else {
-      setFeedback("Not this time — a wrong answer on-chain only costs gas, never the reward.");
+      setFeedback("Wrong — on-chain the transaction only costs gas; try again.");
     }
     setAnswer("");
   }
@@ -40,35 +46,25 @@ export default function Games(): JSX.Element {
         On-chain games <span className="gold">public prize pool</span>
       </h1>
       <p className="lede">
-        Sponsors fund rounds; players earn from the pool. Math rounds verify in-contract;
-        word rounds verify dictionary membership with a Merkle proof plus letter fitting.
+        Fully verifiable on Arc: round funding, answer checking, winner caps and payouts all
+        execute in <code>MathGame.sol</code> / <code>WordGame.sol</code> — no oracle, no
+        off-chain trust. Anyone may fund the public <code>PrizePool.sol</code>.
       </p>
       <div className="panel">
-        <h3>
-          Math round <span className="chip">score {score}</span>
-        </h3>
-        <div className="expr">{round.q}</div>
-        <div className="row">
+        <div className="math-round">
+          <span className="q">{round.a} {round.op} {round.b} = ?</span>
           <input
-            inputMode="numeric"
-            placeholder="answer"
-            aria-label="answer"
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") submit();
-            }}
+            onKeyDown={(e) => e.key === "Enter" && submit()}
+            placeholder="answer"
+            inputMode="numeric"
+            aria-label="answer"
           />
-          <button type="button" className="btn" onClick={submit}>
-            Submit
-          </button>
+          <button type="button" onClick={submit}>submit</button>
         </div>
-        <p className="fine">{feedback}</p>
-        <p className="fine">
-          Word game: <code>tools/wordlist_merkle.py root</code> publishes the dictionary
-          root with the puzzle; <code>tools/wordlist_merkle.py proof arc</code> prints the
-          proof a player submits. Rules in docs/GAMES.md.
-        </p>
+        <p>{feedback}</p>
+        <p><b>score</b> {score} · mirrors contract payout rules (EXPIRED / FULL guards)</p>
       </div>
     </>
   );

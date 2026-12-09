@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, fmtUsdc, type Quote } from "../lib/api";
+import { api, configured, fmtUsdc, type Quote } from "../lib/api";
 
 const FIATS = ["KES", "NGN", "EUR", "USD"] as const;
 
@@ -7,73 +7,63 @@ export default function Onramp(): JSX.Element {
   const [fiat, setFiat] = useState<string>("KES");
   const [amount, setAmount] = useState<string>("10000");
   const [quote, setQuote] = useState<Quote | null>(null);
-  const [status, setStatus] = useState<string>("");
+  const [error, setError] = useState<string>("");
+  const [loading, setLoading] = useState<boolean>(false);
 
   useEffect(() => {
-    let alive = true;
+    let alive = true; // leak discipline: ignore responses after unmount
     const n = Number(amount);
-    if (!Number.isFinite(n) || n <= 0) {
-      setQuote(null);
+    if (!configured()) {
+      setError("VITE_API_BASE is not set — rebuild the UI against rails (see ui/README.md).");
       return () => undefined;
     }
-    api.onrampQuote(fiat, n).then((q) => {
-      if (alive) setQuote(q);
-    });
-    return () => {
-      alive = false;
-    };
+    if (!Number.isFinite(n) || n <= 0) {
+      setQuote(null);
+      setError("");
+      return () => undefined;
+    }
+    setLoading(true);
+    api.onrampQuote(fiat, n)
+      .then((q) => { if (alive) { setQuote(q); setError(""); } })
+      .catch((e: unknown) => { if (alive) { setQuote(null); setError(e instanceof Error ? e.message : "quote failed"); } })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
   }, [fiat, amount]);
-
-  function acquire(): void {
-    if (!quote) return;
-    setStatus(`Credited ${fmtUsdc(quote.usdc)} USDC to the operator account (demo). On mainnet this is rails POST /v1/accounts/:id/credit after the acquisition provider delivers.`);
-  }
 
   return (
     <>
       <h1>
-        USDC on-ramp <span className="gold">acquisition channel</span>
+        On-ramp <span className="gold">fiat → USDC</span>
       </h1>
       <p className="lede">
-        Quote fiat into USDC (1% acquisition fee), then credit an account on the rails.
-        The same endpoint serves the SDK and the console.
+        Quotes come live from the rails FX service (exchangerate-api, cached 30 s,
+        <strong> fail-closed</strong>: if the provider is unreachable the panel shows an
+        error — never a stale or made-up rate). Settlement runs through M-Pesa Daraja,
+        Paystack, or Stripe depending on the adapters the operator enabled.
       </p>
       <div className="panel">
         <div className="row">
           <div className="field">
-            <label htmlFor="fiat">fiat</label>
+            <label htmlFor="fiat">currency</label>
             <select id="fiat" value={fiat} onChange={(e) => setFiat(e.target.value)}>
-              {FIATS.map((f) => (
-                <option key={f} value={f}>{f}</option>
-              ))}
+              {FIATS.map((f) => <option key={f} value={f}>{f}</option>)}
             </select>
           </div>
           <div className="field">
             <label htmlFor="amt">amount</label>
-            <input
-              id="amt"
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-            />
+            <input id="amt" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" />
           </div>
-          <button type="button" className="btn" onClick={acquire} disabled={!quote}>
-            Acquire USDC
-          </button>
         </div>
+
+        {loading && <p>fetching live quote…</p>}
+        {error && <p className="error"><b>quote unavailable:</b> {error}</p>}
         {quote && (
           <div className="result">
-            <div className="big">{fmtUsdc(quote.usdc)} USDC</div>
-            <div className="unit">
-              {fmtUsdc(quote.amount)} {quote.fiat} @ {quote.rate} · fee {(quote.fee_pct * 100).toFixed(0)}%
-            </div>
+            <div><b>rate</b> 1 USD = {quote.rate} {quote.fiat}</div>
+            <div><b>you receive</b> {fmtUsdc(quote.usdc)} USDC <small>({quote.usdc_micro} micro)</small></div>
+            <div><b>provider</b> {quote.provider} · fetched {new Date(quote.fetched_at).toLocaleTimeString()}</div>
           </div>
         )}
-        {status && <p className="fine">{status}</p>}
-        <p className="fine">
-          Endpoint: <code>GET /v1/onramp/quote?fiat=KES&amp;amount=10000</code> — see
-          docs/BANKING-RAILS.md.
-        </p>
       </div>
     </>
   );

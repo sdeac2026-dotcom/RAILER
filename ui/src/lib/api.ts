@@ -1,59 +1,126 @@
-/** Rails API client with a demo fallback.
- *  Every request aborts after 4 s (no hanging sockets). Set VITE_API_BASE to
- *  point at rails; leave it unset for demo mode. */
+/** Rails API client. NO demo mode: if VITE_API_BASE is unset the console
+ *  shows a "not configured" state and every panel reports it — never fake
+ *  numbers. Every request aborts after 4 s (no hanging sockets). */
+
 export interface Quote {
   fiat: string;
   amount: number;
   rate: number;
-  fee_pct: number;
   usdc: number;
-  usdc_micro: number;
+  usdc_micro: string;
+  fetched_at: string;
+  provider: string;
 }
 
 export interface AuditHead {
   seq: number;
-  total_events: number;
   head: string;
-  history_len?: number;
+  total_events: number;
+}
+
+export interface Account {
+  id: string;
+  label: string;
+  kyc_tier: number;
+  balance_micro: string;
+  created_at: string;
+}
+
+export interface Transfer {
+  id: string;
+  from_account: string;
+  to_account: string;
+  amount_micro: string;
+  memo: string;
+  state: "pending" | "settled" | "failed";
+  onchain_tx: string | null;
+  created_at: string;
+}
+
+export interface Health {
+  ok: boolean;
+  service: string;
+  chain: string;
+  audit_seq: number;
+  settlement_ready: boolean;
+  adapters: { mpesa: boolean; paystack: boolean; stripe: boolean };
+}
+
+export class ApiNotConfiguredError extends Error {
+  constructor() {
+    super("VITE_API_BASE is not set — build with the rails URL (see ui/README.md)");
+    this.name = "ApiNotConfiguredError";
+  }
+}
+
+export class ApiError extends Error {
+  constructor(public readonly status: number, msg: string) {
+    super(msg);
+    this.name = "ApiError";
+  }
 }
 
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "";
-const KEY = typeof localStorage !== "undefined"
-  ? (localStorage.getItem("railer_key") ?? "dev-key")
-  : "dev-key";
+const KEY_STORAGE = "railer_api_key";
 
-async function getJson<T>(path: string): Promise<T> {
-  if (!BASE) throw new Error("demo mode");
+export function configured(): boolean {
+  return BASE !== "";
+}
+
+export function apiKey(): string {
+  return typeof localStorage !== "undefined" ? (localStorage.getItem(KEY_STORAGE) ?? "") : "";
+}
+
+export function setApiKey(key: string): void {
+  localStorage.setItem(KEY_STORAGE, key);
+}
+
+async function request<T>(method: string, path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
+  if (!BASE) throw new ApiNotConfiguredError();
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const key = apiKey();
+  if (key) headers["Authorization"] = `Bearer ${key}`;
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   const res = await fetch(`${BASE}${path}`, {
-    headers: { Authorization: `Bearer ${KEY}` },
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(4000),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (res.status === 401) throw new ApiError(401, "unauthorized — set the API key in the header bar");
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new ApiError(res.status, `${res.status}: ${text.slice(0, 140)}`);
+  }
   return (await res.json()) as T;
 }
 
-const RATES: Record<string, number> = { KES: 129, NGN: 1550, EUR: 0.92, USD: 1 };
-
 export const api = {
-  async auditHead(): Promise<AuditHead> {
-    try {
-      return await getJson<AuditHead>("/v1/audit/head");
-    } catch {
-      return { seq: 1337, total_events: 1337, head: "0".repeat(64), history_len: 1337 };
-    }
-  },
+  health: (): Promise<Health> => request<Health>("GET", "/health"),
 
-  async onrampQuote(fiat: string, amount: number): Promise<Quote> {
-    try {
-      return await getJson<Quote>(`/v1/onramp/quote?fiat=${fiat}&amount=${amount}`);
-    } catch {
-      const rate = RATES[fiat] ?? 1;
-      const usdc = (amount / rate) * 0.99;
-      const usdc_micro = Math.round(usdc * 1e6);
-      return { fiat, amount, rate, fee_pct: 0.01, usdc: usdc_micro / 1e6, usdc_micro };
-    }
-  },
+  listAccounts: (): Promise<Account[]> => request<Account[]>("GET", "/v1/accounts"),
+
+  createAccount: (label: string): Promise<Account> =>
+    request<Account>("POST", "/v1/accounts", { label }),
+
+  grantKyc: (id: string, tier: 1 | 2): Promise<Account> =>
+    request<Account>("POST", `/v1/accounts/${id}/kyc`, { tier }),
+
+  onrampQuote: (fiat: string, amount: number): Promise<Quote> =>
+    request<Quote>("GET", `/v1/onramp/quote?fiat=${encodeURIComponent(fiat)}&amount=${amount}`),
+
+  transfer: (from: string, to: string, amountMicro: string, memo: string): Promise<Transfer> =>
+    request<Transfer>("POST", "/v1/transfers",
+      { from, to, amount_micro: amountMicro, memo },
+      `ui-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`),
+
+  listTransfers: (state?: string): Promise<Transfer[]> =>
+    request<Transfer[]>("GET", `/v1/transfers${state ? `?state=${state}` : ""}`),
+
+  auditHead: (): Promise<AuditHead> => request<AuditHead>("GET", "/v1/audit/head"),
 };
 
 export const fmtUsdc = (n: number): string =>
   n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export const microToUsdc = (micro: string): number => Number(micro) / 1e6;

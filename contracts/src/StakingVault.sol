@@ -4,10 +4,12 @@ pragma solidity 0.8.24;
 import {IERC20} from "./common/IERC20.sol";
 import {Ownable} from "./common/Ownable.sol";
 import {ReentrancyGuard} from "./common/ReentrancyGuard.sol";
+import {SafeERC20} from "./common/SafeERC20.sol";
 
 /// USDC staking vault. Yield enters via `registerYield` (protocol revenue pushed
 /// by the yield distributor) and raises the share price: shares / totalStaked.
 contract StakingVault is Ownable, ReentrancyGuard {
+    using SafeERC20 for IERC20;
     IERC20 public immutable usdc;
     address public yieldDistributor;
 
@@ -34,7 +36,7 @@ contract StakingVault is Ownable, ReentrancyGuard {
 
     function deposit(uint256 amount) external nonReentrant returns (uint256 issued) {
         require(amount > 0, "ZERO");
-        usdc.transferFrom(msg.sender, address(this), amount);
+        usdc.safeTransferFrom(msg.sender, address(this), amount);
         issued = totalShares == 0 ? amount : (amount * totalShares) / totalStaked;
         require(issued > 0, "DUST");
         shares[msg.sender] += issued;
@@ -50,7 +52,7 @@ contract StakingVault is Ownable, ReentrancyGuard {
         shares[msg.sender] -= shareAmount;
         totalShares -= shareAmount;
         totalStaked -= usdcOut;
-        usdc.transfer(msg.sender, usdcOut);
+        usdc.safeTransfer(msg.sender, usdcOut);
         emit Withdrawn(msg.sender, shareAmount, usdcOut, totalShares);
     }
 
@@ -59,7 +61,7 @@ contract StakingVault is Ownable, ReentrancyGuard {
     function registerYield(uint256 amount) external {
         require(msg.sender == yieldDistributor, "NOT_DISTRIBUTOR");
         require(amount > 0, "ZERO");
-        usdc.transferFrom(msg.sender, address(this), amount);
+        usdc.safeTransferFrom(msg.sender, address(this), amount);
         totalStaked += amount;
         emit YieldRegistered(amount, totalStaked);
     }

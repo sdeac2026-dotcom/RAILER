@@ -4,11 +4,13 @@ pragma solidity 0.8.24;
 import {IERC20} from "./common/IERC20.sol";
 import {Ownable} from "./common/Ownable.sol";
 import {ReentrancyGuard} from "./common/ReentrancyGuard.sol";
+import {SafeERC20} from "./common/SafeERC20.sol";
 
 /// On-chain math game: the operator opens a round (a OP b) with upfront funding;
 /// players submit answers; correct answers are paid from the round fund in the
 /// same transaction. Deadlines and winner caps are enforced by the contract.
 contract MathGame is Ownable, ReentrancyGuard {
+    using SafeERC20 for IERC20;
     IERC20 public immutable usdc;
     address public operator;
 
@@ -29,12 +31,18 @@ contract MathGame is Ownable, ReentrancyGuard {
 
     mapping(uint256 => Round) public rounds;
 
+    /// Struct-returning view (the auto-getter returns a raw tuple).
+    function getRound(uint256 roundId) external view returns (Round memory) {
+        return rounds[roundId];
+    }
+
     event RoundOpened(
         uint256 indexed roundId, uint256 a, uint256 b, Op op,
         uint256 rewardPerWinner, uint256 maxWinners, uint64 deadline, uint256 funded
     );
     event AnswerSubmitted(uint256 indexed roundId, address indexed player, uint256 answer, bool correct);
     event Payout(uint256 indexed roundId, address indexed player, uint256 amount);
+    event OperatorChanged(address indexed oldOperator, address indexed newOperator);
     event RoundClosed(uint256 indexed roundId, uint256 refunded);
 
     modifier onlyOperator() {
@@ -49,6 +57,8 @@ contract MathGame is Ownable, ReentrancyGuard {
     }
 
     function setOperator(address newOperator) external onlyOwner {
+        require(newOperator != address(0), "ZERO_ADDR");
+        emit OperatorChanged(operator, newOperator);
         operator = newOperator;
     }
 
@@ -67,7 +77,8 @@ contract MathGame is Ownable, ReentrancyGuard {
         require(rewardPerWinner > 0 && maxWinners > 0, "BAD_PARAMS");
         require(fundTotal >= rewardPerWinner * maxWinners, "UNDERFUNDED");
         require(deadline > block.timestamp, "BAD_DEADLINE");
-        usdc.transferFrom(msg.sender, address(this), fundTotal);
+        _apply(a, b, op); // rejects unsolvable rounds (Sub underflow) at open time
+        usdc.safeTransferFrom(msg.sender, address(this), fundTotal);
         rounds[roundId] = Round({
             a: a, b: b, op: op,
             rewardPerWinner: rewardPerWinner, maxWinners: maxWinners,
@@ -87,7 +98,7 @@ contract MathGame is Ownable, ReentrancyGuard {
         if (correct) {
             r.winners += 1;
             r.paidOut += r.rewardPerWinner;
-            usdc.transfer(msg.sender, r.rewardPerWinner);
+            usdc.safeTransfer(msg.sender, r.rewardPerWinner);
             emit Payout(roundId, msg.sender, r.rewardPerWinner);
         }
     }
@@ -99,7 +110,7 @@ contract MathGame is Ownable, ReentrancyGuard {
         require(block.timestamp > r.deadline, "ACTIVE");
         r.open = false;
         uint256 rest = r.funded - r.paidOut;
-        if (rest > 0) usdc.transfer(operator, rest);
+        if (rest > 0) usdc.safeTransfer(operator, rest);
         emit RoundClosed(roundId, rest);
     }
 

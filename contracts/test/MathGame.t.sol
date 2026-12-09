@@ -33,8 +33,8 @@ contract MathGameTest is Test {
         vm.prank(p1);
         game.submit(1, 13);
         assertEq(usdc.balanceOf(p1) - before, 10e6);
-        assertEq(game.rounds(1).winners, 1);
-        assertEq(game.rounds(1).paidOut, 10e6);
+        assertEq(game.getRound(1).winners, 1);
+        assertEq(game.getRound(1).paidOut, 10e6);
     }
 
     function test_wrong_answer_not_paid() external {
@@ -42,7 +42,7 @@ contract MathGameTest is Test {
         vm.prank(p1);
         game.submit(1, 42);
         assertEq(usdc.balanceOf(p1), 0);
-        assertEq(game.rounds(1).winners, 0);
+        assertEq(game.getRound(1).winners, 0);
     }
 
     function test_max_winners_cap() external {
@@ -54,7 +54,7 @@ contract MathGameTest is Test {
         game.submit(1, 13);
         vm.stopPrank();
         vm.startPrank(p3);
-        vm.expectRevert("FULL");
+        vm.expectRevert(bytes("FULL"));
         game.submit(1, 13);
         vm.stopPrank();
     }
@@ -63,7 +63,7 @@ contract MathGameTest is Test {
         _open();
         vm.warp(block.timestamp + 2 days);
         vm.prank(p1);
-        vm.expectRevert("EXPIRED");
+        vm.expectRevert(bytes("EXPIRED"));
         game.submit(1, 13);
     }
 
@@ -76,12 +76,12 @@ contract MathGameTest is Test {
         uint256 before = usdc.balanceOf(operator);
         game.closeRound(1);
         assertEq(usdc.balanceOf(operator) - before, 20e6); // 30 funded - 10 paid
-        assertFalse(game.rounds(1).open);
+        assertFalse(game.getRound(1).open);
     }
 
     function test_sub_requires_nonnegative_result() external {
         usdc.approve(address(game), 30e6);
-        vm.expectRevert("NEGATIVE");
+        vm.expectRevert(bytes("NEGATIVE"));
         game.openRound(2, 5, 9, MathGame.Op.Sub, 10e6, 2, uint64(block.timestamp + 1 days), 30e6);
     }
 }

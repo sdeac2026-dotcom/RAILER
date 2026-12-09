@@ -52,7 +52,7 @@ contract WordGameTest is Test {
         vm.prank(player);
         game.submit(7, "arc", proofForArc);
         assertEq(usdc.balanceOf(player) - before, 20e6);
-        assertEq(game.puzzles(7).winners, 1);
+        assertEq(game.getPuzzle(7).winners, 1);
     }
 
     function test_wrong_proof_not_paid() external {
@@ -85,6 +85,6 @@ contract WordGameTest is Test {
         uint256 before = usdc.balanceOf(operator);
         game.closePuzzle(7);
         assertEq(usdc.balanceOf(operator) - before, 20e6); // 40 funded - 20 paid
-        assertFalse(game.puzzles(7).open);
+        assertFalse(game.getPuzzle(7).open);
     }
 }

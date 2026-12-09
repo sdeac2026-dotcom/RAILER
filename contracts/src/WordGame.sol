@@ -4,6 +4,7 @@ pragma solidity 0.8.24;
 import {IERC20} from "./common/IERC20.sol";
 import {Ownable} from "./common/Ownable.sol";
 import {ReentrancyGuard} from "./common/ReentrancyGuard.sol";
+import {SafeERC20} from "./common/SafeERC20.sol";
 import {MerkleProof} from "./common/MerkleProof.sol";
 
 /// On-chain word game: the sponsor publishes a letter set plus the Merkle root
@@ -11,6 +12,7 @@ import {MerkleProof} from "./common/MerkleProof.sol";
 /// checks (1) dictionary membership and (2) that the word only uses puzzle
 /// letters. Valid words are paid instantly from the puzzle fund.
 contract WordGame is Ownable, ReentrancyGuard {
+    using SafeERC20 for IERC20;
     IERC20 public immutable usdc;
     address public operator;
 
@@ -28,12 +30,18 @@ contract WordGame is Ownable, ReentrancyGuard {
 
     mapping(uint256 => Puzzle) public puzzles;
 
+    /// Struct-returning view (the auto-getter returns a raw tuple).
+    function getPuzzle(uint256 puzzleId) external view returns (Puzzle memory) {
+        return puzzles[puzzleId];
+    }
+
     event PuzzleOpened(
         uint256 indexed puzzleId, string letters, bytes32 dictRoot,
         uint256 reward, uint256 maxWinners, uint64 deadline, uint256 funded
     );
     event WordSubmitted(uint256 indexed puzzleId, address indexed player, string word, bool valid);
     event Payout(uint256 indexed puzzleId, address indexed player, uint256 amount);
+    event OperatorChanged(address indexed oldOperator, address indexed newOperator);
     event PuzzleClosed(uint256 indexed puzzleId, uint256 refunded);
 
     modifier onlyOperator() {
@@ -48,6 +56,8 @@ contract WordGame is Ownable, ReentrancyGuard {
     }
 
     function setOperator(address newOperator) external onlyOwner {
+        require(newOperator != address(0), "ZERO_ADDR");
+        emit OperatorChanged(operator, newOperator);
         operator = newOperator;
     }
 
@@ -65,7 +75,7 @@ contract WordGame is Ownable, ReentrancyGuard {
         require(reward > 0 && maxWinners > 0, "BAD_PARAMS");
         require(fundTotal >= reward * maxWinners, "UNDERFUNDED");
         require(deadline > block.timestamp, "BAD_DEADLINE");
-        usdc.transferFrom(msg.sender, address(this), fundTotal);
+        usdc.safeTransferFrom(msg.sender, address(this), fundTotal);
         puzzles[puzzleId] = Puzzle({
             letters: letters, dictRoot: dictRoot,
             reward: reward, maxWinners: maxWinners,
@@ -89,7 +99,7 @@ contract WordGame is Ownable, ReentrancyGuard {
         if (valid) {
             p.winners += 1;
             p.paidOut += p.reward;
-            usdc.transfer(msg.sender, p.reward);
+            usdc.safeTransfer(msg.sender, p.reward);
             emit Payout(puzzleId, msg.sender, p.reward);
         }
     }
@@ -101,7 +111,7 @@ contract WordGame is Ownable, ReentrancyGuard {
         require(block.timestamp > p.deadline, "ACTIVE");
         p.open = false;
         uint256 rest = p.funded - p.paidOut;
-        if (rest > 0) usdc.transfer(operator, rest);
+        if (rest > 0) usdc.safeTransfer(operator, rest);
         emit PuzzleClosed(puzzleId, rest);
     }
 

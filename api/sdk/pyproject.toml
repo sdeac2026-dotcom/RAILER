@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "railer-sdk"
+version = "0.1.0"
+description = "Python client SDK for the RAILER banking rails API (Arc Mainnet USDC)"
+requires-python = ">=3.10"
+dependencies = ["requests>=2.32"]
+
+[tool.setuptools.packages.find]
+include = ["arcusdc*"]

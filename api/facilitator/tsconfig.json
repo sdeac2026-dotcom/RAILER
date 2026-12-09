@@ -3,15 +3,23 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "lib": ["ES2022"],
-    "types": ["node"],
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node"
+    ],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "declaration": false,
     "sourceMap": true,
     "outDir": "dist",
-    "rootDir": "src"
+    "skipLibCheck": true,
+    "noEmit": true
   },
-  "include": ["src"]
+  "include": [
+    "src",
+    "test"
+  ]
 }

@@ -1,4 +1,4 @@
-import type { PublicClient } from "viem";
+import type { PublicClient, Transport, Chain } from "viem";
 import type { Address } from "viem";
 import { ARC_CHAIN_ID, PAYMENT_TYPES, type PaymentPayload, type PaymentRequirements, type SignedPayment } from "./types.js";
 
@@ -18,8 +18,10 @@ export function decodePayment(header: string): SignedPayment | null {
   }
 }
 
+export type VerifyClient = PublicClient<Transport, Chain | undefined, undefined>;
+
 export async function verifyPayment(
-  publicClient: PublicClient,
+  publicClient: VerifyClient,
   header: string,
   reqs: PaymentRequirements,
 ): Promise<VerifyResult> {

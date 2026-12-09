@@ -1,34 +1,64 @@
-import { createWalletClient, erc20Abi, http, privateKeyToAccount } from "viem";
+import { createWalletClient, createPublicClient, erc20Abi, http } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import type { Address } from "viem";
 import { arcChain } from "./types.js";
 import type { PaymentPayload } from "./types.js";
 
-export type Settler = (p: PaymentPayload) => Promise<`0x${string}`>;
+export interface SettlementReceipt {
+  txHash: `0x${string}`;
+  blockNumber: bigint;
+  status: "success";
+}
 
-/** Pull-model settlement: the payer must have granted the facilitator an
- *  ERC-20 allowance. The key comes from FACILITATOR_KEY and lives only in the
- *  environment — never in the repo, never in chat, never in logs.
- *  Returns null when no key is configured (verify-only mode). */
-export function makeSettler(
-  rpcUrl: string,
-  usdc: Address,
-  facilitatorKey: string | undefined,
-): Settler | null {
-  if (!facilitatorKey || !facilitatorKey.startsWith("0x") || facilitatorKey.length !== 66) {
-    return null;
+/** Pull-model settlement with hard confirmation: the ERC-20 transferFrom is
+ *  broadcast AND awaited to a receipt. A payment is only reported settled when
+ *  the receipt says success — never on broadcast alone. The facilitator key
+ *  lives only in the environment. */
+export class Settler {
+  public readonly account: Address;
+  private readonly wallet;
+  private readonly publicClient;
+  private readonly keyAccount: ReturnType<typeof privateKeyToAccount>;
+
+  constructor(rpcUrl: string, private readonly usdc: Address, facilitatorKey: `0x${string}`) {
+    this.keyAccount = privateKeyToAccount(facilitatorKey);
+    this.account = this.keyAccount.address;
+    const chain = arcChain(rpcUrl);
+    this.wallet = createWalletClient({ account: this.keyAccount, chain, transport: http(rpcUrl) });
+    this.publicClient = createPublicClient({ chain, transport: http(rpcUrl) });
   }
-  const account = privateKeyToAccount(facilitatorKey as `0x${string}`);
-  const wallet = createWalletClient({
-    account,
-    chain: arcChain(rpcUrl),
-    transport: http(rpcUrl),
-  });
-  return async (p: PaymentPayload): Promise<`0x${string}`> => {
-    return wallet.writeContract({
-      address: usdc,
+
+  async settle(p: PaymentPayload): Promise<SettlementReceipt> {
+    const hash = (await this.wallet.writeContract({
+      address: this.usdc,
       abi: erc20Abi,
       functionName: "transferFrom",
       args: [p.signer, p.payTo, BigInt(p.amount)],
-    });
-  };
+      account: this.keyAccount,
+      chain: arcChain(this.publicClient.chain?.rpcUrls.default.http[0] ?? ""),
+    } as never)) as `0x${string}`;
+    const receipt = await this.publicClient.waitForTransactionReceipt({ hash });
+    if (receipt.status !== "success") {
+      throw new Error(`settlement tx reverted: ${hash}`);
+    }
+    return { txHash: hash, blockNumber: receipt.blockNumber, status: "success" };
+  }
+
+  async allowanceOf(payer: Address): Promise<bigint> {
+    return (await this.publicClient.readContract({
+      address: this.usdc,
+      abi: erc20Abi,
+      functionName: "allowance",
+      args: [payer, this.account],
+    })) as bigint;
+  }
+
+  async usdcDecimals(): Promise<number> {
+    return (await this.publicClient.readContract({
+      address: this.usdc,
+      abi: erc20Abi,
+      functionName: "decimals",
+      args: [],
+    })) as number;
+  }
 }

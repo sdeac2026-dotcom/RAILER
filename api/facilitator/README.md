@@ -1,35 +1,44 @@
 # facilitator — x402 on Arc
 
-TypeScript · viem · node:http · port 8080. Implements the x402 flow end-to-end on Arc Mainnet (chain 5042): HTTP 402 negotiation, EIP-712 payment verification, nonce deduplication, and pull settlement (`transferFrom`) in USDC. Full profile in `docs/X402.md`.
+TypeScript · viem · node:http · port 8080. HTTP 402 negotiation, EIP-712
+payment verification (ecrecover via the chain), nonce replay protection, and
+pull settlement (`transferFrom`) **confirmed by receipt**.
+
+**Fail-closed**: the service refuses to start without a complete config —
+there is no verify-only mode.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `ARC_RPC_URL` | yes | Arc RPC |
+| `USDC_ADDRESS` | yes | canonical `0x3600000000000000000000000000000000000000` |
+| `PAY_TO` | yes | receiving address |
+| `FACILITATOR_KEY` | yes | funded hot wallet (needs USDC gas + payer allowances) |
+| `PRICE_MICRO` | no (500000) | price of the paid endpoint in 6-decimal units |
+| `PORT` | no (8080) | listen port |
 
 ## Run
 
 ```bash
+cp ../../.env.facilitator.example .env
 npm install && npm run build
-ARC_RPC_URL=https://rpc.mainnet.arc.io \
-USDC_ADDRESS=0x… \
-PAY_TO=0x… \
-FACILITATOR_KEY=0x… \
+set -a; source .env; set +a
 npm start
 ```
 
-Without `FACILITATOR_KEY` the service runs in **verify-only** mode: payments are fully checked but settlement is simulated — ideal for demos and CI.
+Startup self-check verifies the chain id (5042/5042002) and USDC decimals (6)
+before listening.
 
-## Try it
+## Test
 
 ```bash
-curl -i http://127.0.0.1:8080/v1/data/paid
-# HTTP/1.1 402 Payment Required
-# X-PAYMENT-Requirements: {"scheme":"exact","network":"5042",…}
-
-# a signed client re-sends with the payment attached:
-curl -i -H "X-PAYMENT: eyJwYXlsb2FkI…solidity" http://127.0.0.1:8080/v1/data/paid
-# HTTP/1.1 200 OK  + settlement receipt
+npm test                    # offline suite (config, store, 402, decode, settlement failure)
+ARC_TEST_RPC=http://127.0.0.1:8545 npm test   # + on-anvil EIP-712 E2E (anvil --chain-id 5042)
 ```
 
-## Safety
+## Paying (Python SDK)
 
-- The facilitator key lives only in `FACILITATOR_KEY`; never commit it, never paste it in chat.
-- Wrong chain, wrong asset, underpaid, expired, bad signature, and nonce replay are all rejected before any state changes.
-- The payer grants the facilitator an ERC-20 allowance; the client never exposes a key to the server.
-- Nonce store: TTL 60 s, hard cap 10,000, sweeper `unref()`'d — flat memory, clean exit.
+```python
+from arcusdc import ArcUSDCClient
+header = ArcUSDCClient.pay_x402(private_key, pay_to, amount_micro=500_000)
+requests.get(url, headers={"X-PAYMENT": header})
+```

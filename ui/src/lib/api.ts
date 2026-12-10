@@ -46,6 +46,56 @@ export interface Health {
   adapters: { mpesa: boolean; paystack: boolean; stripe: boolean };
 }
 
+export interface TierRow {
+  tier: "sandbox" | "standard" | "business" | "institutional";
+  rpm: number;
+  daily_onramp_usdc: number;
+  spread_bps: number;
+  settlement: boolean;
+}
+
+export interface ProductRow {
+  id: string;
+  name: string;
+  segment: "institutions" | "smes" | "individuals" | "non-participants" | "operators";
+  endpoint: string;
+  minTier: string | null;
+  minTierLabel: string;
+  availability: "live" | "roadmap";
+  description: string;
+  monetization: string;
+}
+
+export interface Catalog {
+  tiers: TierRow[];
+  products: ProductRow[];
+  note: string;
+}
+
+export interface SignupResponse {
+  partner: {
+    id: string;
+    org: string;
+    contact: string;
+    country: string;
+    tier: "sandbox" | "standard" | "business" | "institutional";
+    status: string;
+    created_at: string;
+  };
+  api_key: string;
+  key_display: "ONCE";
+  warning: string;
+  next_steps: string[];
+}
+
+export interface Me {
+  tier: "sandbox" | "standard" | "business" | "institutional" | "operator";
+  partner: { id: string; org: string; tier: string; status: string } | null;
+  limits?: { rpm: number; daily_onramp_usdc: number; spread_bps: number; settlement: boolean };
+  usage_today?: { day: string; onramp_micro: string; requests: number };
+  products?: Array<{ id: string; name: string; endpoint: string }>;
+}
+
 export class ApiNotConfiguredError extends Error {
   constructor() {
     super("VITE_API_BASE is not set — build with the rails URL (see ui/README.md)");
@@ -118,6 +168,31 @@ export const api = {
     request<Transfer[]>("GET", `/v1/transfers${state ? `?state=${state}` : ""}`),
 
   auditHead: (): Promise<AuditHead> => request<AuditHead>("GET", "/v1/audit/head"),
+
+  // -- business layer ---------------------------------------------------
+  catalog: (): Promise<Catalog> => {
+    if (!BASE) throw new ApiNotConfiguredError();
+    return fetch(`${BASE}/v1/products`, { signal: AbortSignal.timeout(4000) })
+      .then(async (res) => {
+        if (!res.ok) throw new ApiError(res.status, `${res.status}`);
+        return (await res.json()) as Catalog;
+      });
+  },
+
+  signup: (org: string, contact: string, country: string): Promise<SignupResponse> => {
+    if (!BASE) throw new ApiNotConfiguredError();
+    return fetch(`${BASE}/v1/partners/signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ org, contact, country }),
+      signal: AbortSignal.timeout(6000),
+    }).then(async (res) => {
+      if (!res.ok) throw new ApiError(res.status, (await res.text().catch(() => "")).slice(0, 140));
+      return (await res.json()) as SignupResponse;
+    });
+  },
+
+  me: (): Promise<Me> => request<Me>("GET", "/v1/me"),
 };
 
 export const fmtUsdc = (n: number): string =>

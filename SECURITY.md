@@ -9,6 +9,13 @@
 - The facilitator key grants pull-settlement power (ERC-20 `transferFrom` within payer allowances). Keep it in a dedicated hot wallet with a small allowance ceiling.
 - PSP webhook endpoints authenticate with provider signatures: Paystack HMAC-SHA512, Stripe v1 signed webhooks (5-minute window, timing-safe), M-Pesa callback URL secrecy.
 
+## Partner API keys
+
+- Partner keys (`rk_…`) are generated server-side (24 random bytes), returned once, and stored only as SHA-256 hashes — the same discipline as env keys.
+- Key comparison is constant-time over digests (`crypto.timingSafeEqual`).
+- Suspending or revoking a partner atomically revokes every active key in the same transaction.
+- Rate limiting is per-partner fixed-window; caps are per-UTC-day and enforced before any PSP call.
+
 ## Fail-closed design
 
 - Rails and the facilitator refuse to start with incomplete configuration — no defaults for secrets, no verify-only mode.

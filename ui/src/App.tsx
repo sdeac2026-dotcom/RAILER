@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { PALETTE } from "./theme";
 import { apiKey, setApiKey } from "./lib/api";
+import Business from "./components/Business";
 import Dashboard from "./components/Dashboard";
 import Onramp from "./components/Onramp";
 import Staking from "./components/Staking";
 import Games from "./components/Games";
 import X402Panel from "./components/X402Panel";
 
-type Tab = "dashboard" | "onramp" | "staking" | "games" | "x402";
+type Tab = "dashboard" | "business" | "onramp" | "staking" | "games" | "x402";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "dashboard", label: "Dashboard" },
+  { id: "business", label: "Business" },
   { id: "onramp", label: "On-ramp" },
   { id: "staking", label: "Staking" },
   { id: "games", label: "Games" },
@@ -53,6 +55,7 @@ export default function App(): JSX.Element {
       </header>
 
       {tab === "dashboard" && <Dashboard />}
+      {tab === "business" && <Business />}
       {tab === "onramp" && <Onramp />}
       {tab === "staking" && <Staking />}
       {tab === "games" && <Games />}

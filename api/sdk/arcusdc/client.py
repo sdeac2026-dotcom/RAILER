@@ -132,6 +132,58 @@ class ArcUSDCClient:
         return self._request("GET", "/v1/audit",
                              params={"limit": str(limit), "offset": str(offset)})
 
+    # -- partner business layer (no key needed for catalog/signup) ----------
+    _catalog_base: str = "http://127.0.0.1:8787"
+
+    @classmethod
+    def set_catalog_base(cls, base_url: str) -> None:
+        cls._catalog_base = base_url.rstrip("/")
+
+    @staticmethod
+    def products(base_url: str | None = None) -> dict[str, Any]:
+        """Public product catalog + tier table. No credentials required."""
+        base = (base_url or ArcUSDCClient._catalog_base).rstrip("/")
+        with requests.Session() as s:
+            r = s.get(f"{base}/v1/products", timeout=10)
+            if r.status_code >= 400:
+                raise RailsError(f"{r.status_code}: {r.text.strip()[:200]}")
+            return r.json()
+
+    def me(self) -> dict[str, Any]:
+        """Who am I: partner record, tier limits, usage today, entitled products."""
+        return self._request("GET", "/v1/me")
+
+    def issue_key(self, label: str = "") -> dict[str, Any]:
+        """Issue another API key for MY partner (self-serve; see tier limits)."""
+        me = self.me()
+        partner = me.get("partner")
+        if not partner:
+            raise RailsError("operator keys are managed via the environment, not here")
+        return self._request("POST", f"/v1/partners/{partner['id']}/keys", body={"label": label})
+
+    def revoke_my_keys(self, key_id: int | None = None) -> dict[str, Any]:
+        """Revoke my active keys (all, or one by id)."""
+        params = {"key_id": str(key_id)} if key_id is not None else None
+        return self._request("POST", "/v1/keys/revoke", params=params)
+
+    @classmethod
+    def signup(cls, org: str, contact: str, country: str = "", base_url: str | None = None) -> tuple[dict[str, Any], "ArcUSDCClient"]:
+        """Self-service partner signup. Returns (signup_response, client).
+
+        The one-time API key is applied to the returned client automatically;
+        store it yourself as well — the server only keeps a hash.
+        """
+        base = (base_url or cls._catalog_base).rstrip("/")
+        with requests.Session() as s:
+            r = s.post(f"{base}/v1/partners/signup",
+                       json={"org": org, "contact": contact, "country": country},
+                       timeout=10)
+            if r.status_code >= 400:
+                raise RailsError(f"{r.status_code}: {r.text.strip()[:200]}")
+            body = r.json()
+        client = ArcUSDCClient(base_url=base, api_key=body["api_key"])
+        return body, client
+
     # -- x402 payer --------------------------------------------------------
     @staticmethod
     def pay_x402(private_key: str, pay_to: str, amount_micro: int = 500_000,

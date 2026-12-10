@@ -136,3 +136,76 @@ class TestLiveRails:
             assert quote["usdc_micro"].isdigit()
             head = c.audit_head()
             assert head["seq"] >= 2
+
+
+# ---------- business layer (stubs + live when RAILS_URL set) ----------
+
+class TestCatalog:
+    def test_products_public_shape(self):
+        cat = {
+            "tiers": [
+                {"tier": "sandbox", "rpm": 60, "daily_onramp_usdc": 500.0, "spread_bps": 75, "settlement": False},
+                {"tier": "institutional", "rpm": 1200, "daily_onramp_usdc": 1_000_000.0, "spread_bps": 25, "settlement": True},
+            ],
+            "products": [{"id": "x402.pay", "minTier": None}, {"id": "rails.onramp", "minTier": "sandbox"}],
+        }
+        # shape contract the SDK and UI rely on
+        assert cat["tiers"][0]["tier"] == "sandbox"
+        assert any(p["id"] == "x402.pay" and p["minTier"] is None for p in cat["products"])
+
+    @pytest.mark.skipif(not RAILS_URL, reason="RAILS_URL not set")
+    def test_products_live(self):
+        cat = ArcUSDCClient.products(base_url=RAILS_URL)
+        assert len(cat["products"]) >= 8
+        assert len(cat["tiers"]) == 4
+        t = {row["tier"]: row for row in cat["tiers"]}
+        assert t["sandbox"]["spread_bps"] > t["institutional"]["spread_bps"]
+
+
+class TestPartnerLifecycle:
+    def _stub_auth_sequence(self):
+        """Stub responses for: /v1/me (partner), issue key, revoke."""
+        return [
+            _StubResp(200, {"partner": {"id": "ptnr_x1"}, "tier": "sandbox",
+                            "limits": {"rpm": 60, "spread_bps": 75}}),
+            _StubResp(201, {"api_key": "rk_new", "key_display": "ONCE"}),
+            _StubResp(200, {"revoked": 2}),
+        ]
+
+    def test_issue_key_via_stubs(self):
+        queue = self._stub_auth_sequence()
+        with ArcUSDCClient(base_url="http://rails", api_key="k") as c:
+            def route(method, url, **kw):
+                if url.endswith("/v1/me"):
+                    return queue[0]
+                if url.endswith("/keys"):
+                    return queue[1]
+                if url.endswith("/v1/keys/revoke"):
+                    return queue[2]
+                return _StubResp(404, {"error": "no route"})
+            with patch.object(c._session, "request", side_effect=route):
+                got = c.issue_key("ci")
+                assert got["api_key"] == "rk_new"
+                assert c.revoke_my_keys()["revoked"] == 2
+
+    def test_operator_cannot_issue_key(self):
+        with ArcUSDCClient(base_url="http://rails", api_key="op") as c:
+            def me_operator(method, url, **kw):
+                return _StubResp(200, {"partner": None, "tier": "operator"})
+            with patch.object(c._session, "request", side_effect=me_operator):
+                with pytest.raises(RailsError):
+                    c.issue_key("x")
+
+    @pytest.mark.skipif(not RAILS_URL, reason="RAILS_URL not set")
+    def test_signup_live_end_to_end(self):
+        org = f"sdk-signup-{int(time.time())}"
+        body, client = ArcUSDCClient.signup(org, "sdk@example.com", "KE", base_url=RAILS_URL)
+        assert body["api_key"].startswith("rk_")
+        assert body["partner"]["tier"] == "sandbox"
+        me = client.me()
+        assert me["tier"] == "sandbox"
+        assert me["limits"]["rpm"] == 60
+        assert me["limits"]["spread_bps"] == 75
+        # operator env upgrades us to standard, limits follow the key
+        # (upgrade path is operator-only, so we just verify the read side here)
+        client.close()

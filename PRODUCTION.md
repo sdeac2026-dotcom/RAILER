@@ -108,3 +108,12 @@ CI (.github/workflows/ci.yml) runs the same matrix on every push/PR.
 - **Backups**: copy the SQLite file (WAL checkpoint on clean shutdown).
 - **Monitoring**: `/health` returns adapter availability and settlement
   readiness; alert on `settlement_ready: false` and any 503 rate on quotes.
+
+## 8. Business layer operations
+
+- **Signup is open** (`POST /v1/partners/signup`); every partner starts at sandbox: 60 rpm, 500 USDC/day on-ramp, 75 bps spread, no settlement.
+- **Upgrades are operator actions** (`POST /v1/partners/:id/tier` with an env key) after KYC review — limits follow the partner's keys immediately.
+- **Abuse controls**: per-key fixed-window RPM (429 with tier hint), daily on-ramp caps (429 with cap detail), suspend/revoke kills every key atomically (`POST /v1/partners/:id/status`).
+- **Key hygiene**: keys are stored as SHA-256 hashes; the plaintext is shown once at issuance. Rotate by issuing a new key, then revoking the old one.
+- **Metering**: `daily_usage` accumulates on-ramp micro per UTC day; expose to finance via SQL or a future export endpoint.
+- Every business event (signup, tier change, key issue/revoke, status change) is appended to the same hash-chained audit ledger — verify with `tools/audit_verify.py`.

@@ -128,3 +128,16 @@ footer.foot { border-top: 1px solid var(--hair); margin-top: 44px; padding: 22px
 .math-round input { background: var(--card); border: 1px solid var(--hair); color: var(--white); border-radius: 6px; padding: 8px 12px; width: 110px; font-size: 16px; }
 .math-round button { background: var(--gold); border: none; border-radius: 6px; padding: 8px 16px; font-weight: 700; cursor: pointer; }
 .result div { padding: 4px 0; }
+
+/* Business tab */
+.stat.mine { outline: 2px solid var(--gold, #D4AF37); }
+.tiers { margin-bottom: 18px; }
+.tbl-wrap { overflow-x: auto; }
+.onetime { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.onetime code {
+  background: var(--card, #111); border: 1px solid var(--hair, #333);
+  padding: 8px 12px; border-radius: 6px; font-size: 13px; word-break: break-all;
+}
+.onetime button, .row .btn { background: var(--gold, #D4AF37); border: none; border-radius: 6px; padding: 8px 16px; font-weight: 700; cursor: pointer; color: #0A0A0C; }
+.keybox-result { border-left: 3px solid var(--gold, #D4AF37); padding-left: 12px; }
+.steps.mini { font-size: 13px; color: var(--ink-dim, #9a9aa2); }

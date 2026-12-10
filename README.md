@@ -67,9 +67,9 @@ USDC as gas means the "gas token problem" disappears: wallets hold one balance, 
 | Path | Language | What it does | Tests |
 | --- | --- | --- | --- |
 | `contracts/` | Solidity (Foundry) | Staking vault, settlement escrow, public prize pool, math + word games, attestation registry; SafeERC20; chain-id + decimals guards on deploy | 15 forge tests |
-| `api/rails/` | TypeScript (node:sqlite, viem) | Banking rails: durable SQLite ledger, hash-chained audit, KYC gate, idempotent transfers, on-chain settlement, live FX (fail-closed), M-Pesa/Paystack/Stripe on-ramp + signature-verified webhooks | 16 tests |
+| `api/rails/` | TypeScript (node:sqlite, viem) | Banking rails: durable SQLite ledger, hash-chained audit, KYC gate, idempotent transfers, on-chain settlement, live FX (fail-closed), M-Pesa/Paystack/Stripe on-ramp + signature-verified webhooks. **Business layer**: partner tiers (sandbox→institutional), self-service signup, per-tier RPM + daily on-ramp caps, tiered FX spread (75/50/35/25 bps) | 26 tests |
 | `api/facilitator/` | TypeScript (viem) | x402 facilitator: 402 negotiation, EIP-712 verification on-chain, nonce replay protection, receipt-confirmed settlement; refuses to start without full config | 8 tests (2 E2E on anvil) |
-| `api/sdk/` | Python | Client SDK: retries, idempotency, context-managed sessions, **x402 payer signing** (pure-stdlib secp256k1 + EIP-712, cross-verified against the facilitator) | 9 pytest |
+| `api/sdk/` | Python | Client SDK: retries, idempotency, context-managed sessions, **x402 payer signing** (pure-stdlib secp256k1 + EIP-712, cross-verified against the facilitator), `signup()` / `me()` / `products()` / key lifecycle | 14 pytest |
 | `exchange/matching-engine/` | C++17 | Price-time-priority order book, RAII, header-only | smoke + interactive |
 | `ui/` | TypeScript (React + Vite) | Operator console wired to rails only — no demo mode | tsc strict + build |
 | `docs/` (site) | HTML/CSS/JS | GitHub Pages live dashboard — no build step | — |
@@ -121,6 +121,17 @@ Yellow `#FFD60A` · Gold `#D4AF37` · White `#FFFFFF` · Black `#0A0A0C` · Deep
 - `AttestationRegistry.sol` records app-level attestations; Arc additionally ships native certificates (`arc_getCertificate`).
 - Memory discipline: bounded structures and timer cleanup in every service (see `SECURITY.md`).
 - CI runs the full matrix — Foundry, both TS services, pytest, g++, Vite build — on every push and PR.
+
+## Selling access (business layer)
+
+- `GET /v1/products` — public catalog: tiers (rpm, daily on-ramp cap, FX spread bps) and every product with its entry gate.
+- `POST /v1/partners/signup` — self-service, no auth; starts at sandbox; returns a **one-time** API key (SHA-256 stored).
+- `GET /v1/me` — your tier, limits, usage today, entitled products.
+- `POST /v1/partners/:id/keys`, `POST /v1/keys/revoke` — key lifecycle (self-serve within limits).
+- Operator: `GET /v1/partners`, `POST /v1/partners/:id/tier`, `POST /v1/partners/:id/status`.
+- Anyone without a key still pays per request via x402 (no account, no signup).
+
+Commercial figures (spread bps, caps) are engineering defaults; the business-system design document marks them as proposals for approval.
 
 ## Documentation
 

@@ -123,6 +123,11 @@ export class Ledger {
     this.db.exec(SCHEMA);
   }
 
+  /** Shared handle for co-resident modules (partner registry) in the same file. */
+  rawDb(): DatabaseSync {
+    return this.db;
+  }
+
   close(): void {
     this.db.close();
   }

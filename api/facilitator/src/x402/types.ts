@@ -43,17 +43,10 @@ export interface SignedPayment {
   signature: `0x${string}`;
 }
 
-export interface TypedDataField {
-  name: string;
-  type: string;
-}
-
 /** EIP-712 profile mirroring the public x402 spec (x402.org);
- *  RAILER's concrete choices are documented in docs/X402.md. */
-export const PAYMENT_TYPES: {
-  EIP712Domain: TypedDataField[];
-  Payment: TypedDataField[];
-} = {
+ *  RAILER's concrete choices are documented in docs/X402.md.
+ *  `as const` is required for viem's signTypedData/verifyTypedData inference. */
+export const PAYMENT_TYPES = {
   EIP712Domain: [
     { name: "name", type: "string" },
     { name: "version", type: "string" },
@@ -72,4 +65,4 @@ export const PAYMENT_TYPES: {
     { name: "signer", type: "address" },
     { name: "nonce", type: "string" },
   ],
-};
+} as const;

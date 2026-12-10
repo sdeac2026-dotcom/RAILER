@@ -20,7 +20,7 @@ export interface FacilitatorDeps {
   cfg: ReturnType<typeof loadFacilitatorConfig>;
   settle: (p: import("./x402/types.js").PaymentPayload) => Promise<import("./x402/settle.js").SettlementReceipt>;
   verify: typeof verifyPayment;
-  publicClient: ReturnType<typeof createPublicClient>;
+  publicClient: VerifyClient;
   nonces: TTLStore;
 }
 
